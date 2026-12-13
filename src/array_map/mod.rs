@@ -577,6 +577,26 @@ impl<K: PartialOrd + fmt::Debug, V: fmt::Debug, const N: usize> fmt::Debug for A
     }
 }
 
+impl<'a, K: PartialOrd, V, const N: usize> iter::IntoIterator for &'a ArrayMap<K, V, N> {
+    type Item = (&'a K, &'a V);
+    type IntoIter = Iter<'a, K, V>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl<'a, K: PartialOrd, V, const N: usize> iter::IntoIterator for &'a mut ArrayMap<K, V, N> {
+    type Item = (&'a K, &'a mut V);
+    type IntoIter = IterMut<'a, K, V>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter_mut()
+    }
+}
+
 impl<K: PartialOrd, V, const N: usize> iter::IntoIterator for ArrayMap<K, V, N> {
     type Item = (K, V);
     type IntoIter = IntoIter<K, V, N>;

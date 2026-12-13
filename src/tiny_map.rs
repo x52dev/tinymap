@@ -225,6 +225,26 @@ impl<K: PartialOrd + Eq + Hash, V, const N: usize> Default for TinyMap<K, V, N> 
     }
 }
 
+impl<'a, K: PartialOrd + Eq + Hash, V, const N: usize> IntoIterator for &'a TinyMap<K, V, N> {
+    type Item = (&'a K, &'a V);
+    type IntoIter = Iter<'a, K, V>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl<'a, K: PartialOrd + Eq + Hash, V, const N: usize> IntoIterator for &'a mut TinyMap<K, V, N> {
+    type Item = (&'a K, &'a mut V);
+    type IntoIter = IterMut<'a, K, V>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter_mut()
+    }
+}
+
 impl<K: PartialOrd + Eq + Hash, V, const N: usize> IntoIterator for TinyMap<K, V, N> {
     type Item = (K, V);
     type IntoIter = IntoIter<K, V, N>;
