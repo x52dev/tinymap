@@ -2,15 +2,14 @@
 
 ## Unreleased
 
-- Fix a panic when reusing an `ArrayMap` after a full or partial drain.
-- Prevent length overflow by limiting inline storage to 65,535 entries.
-- Add `TinyMap::contains_key` to check whether a key is present.
-- Support `for` loops over shared and mutable references to `ArrayMap` and `TinyMap`.
-- Make `ArrayMap::len` run in constant time.
-- Avoid repeated allocations when `TinyMap` moves entries to the heap.
-- Document when `TinyMap` moves entries to the heap and include its API on docs.rs.
-- Run doctests on stable Rust and the minimum supported Rust version in CI.
-- Move map and iterator tests into unit test modules alongside their implementations.
+## 0.5.1
+
+- Add `TinyMap::contains_key()` method.
+- Implement `IntoIterator` for `&ArrayMap`, `&TinyMap`, `&mut ArrayMap`, and `&mut TinyMap`.
+- The `ArrayMap::len()` method now runs in constant time.
+- Avoid extra allocations after `TinyMap` moves entries to the heap.
+- Prevent panic when reusing an `ArrayMap` after a full or partial drain.
+- Prevent length overflow by limiting inline storage to 2^16 entries.
 
 ## 0.5.0
 
