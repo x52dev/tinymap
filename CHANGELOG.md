@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix a panic when reusing an `ArrayMap` after a full or partial drain.
+- Add `TinyMap::contains_key` to check whether a key is present.
 - Document when `TinyMap` moves entries to the heap and include its API on docs.rs.
 - Run doctests on stable Rust and the minimum supported Rust version in CI.
 

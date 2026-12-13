@@ -89,6 +89,13 @@ impl<K: PartialOrd + Eq + Hash, V, const N: usize> TinyMap<K, V, N> {
         }
     }
 
+    /// Return `true` if the map contains the given key.
+    #[must_use]
+    #[inline]
+    pub fn contains_key(&self, key: &K) -> bool {
+        self.get(key).is_some()
+    }
+
     /// Get a mutable reference to an element from this map.
     #[inline]
     pub fn get_mut(&mut self, key: &K) -> Option<&mut V> {
