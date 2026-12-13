@@ -205,7 +205,10 @@ impl<K: PartialOrd + Eq + Hash, V, const N: usize> TinyMap<K, V, N> {
             Self::Heap(_) => return,
         };
 
-        let heap: HashMap<K, V> = s.drain().collect();
+        // Include the new key that triggered the spill.
+        let mut heap = HashMap::with_capacity(s.len() + 1);
+        heap.extend(s.drain());
+
         *self = Self::Heap(heap);
     }
 
