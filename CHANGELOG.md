@@ -10,6 +10,7 @@
 - Avoid repeated allocations when `TinyMap` moves entries to the heap.
 - Document when `TinyMap` moves entries to the heap and include its API on docs.rs.
 - Run doctests on stable Rust and the minimum supported Rust version in CI.
+- Move map and iterator tests into unit test modules alongside their implementations.
 
 ## 0.5.0
 
