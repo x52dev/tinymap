@@ -33,6 +33,9 @@ impl<K: fmt::Debug, V: fmt::Debug> fmt::Debug for Node<K, V> {
 
 /// A binary tree that uses a stack-based array as storage for nodes.
 ///
+/// The map holds up to `N` entries, with a maximum of 65,535 because the backing
+/// array stores its length as a `u16`. Larger values of `N` still reserve space for all slots.
+///
 /// Rather than using the heap to store nodes, this structure uses an `ArrayVec`. Note that this
 /// is nowhere near as efficient as the standard library `HashMap` implementation. The purpose of
 /// this structure is to offer an interface similar to `HashMap` to use in its place in `no_std` environments.
@@ -70,6 +73,8 @@ impl<K: fmt::Debug, V: fmt::Debug> fmt::Debug for Node<K, V> {
 pub struct ArrayMap<K: PartialOrd, V, const N: usize> {
     arena: ArrayVec<[Option<Node<K, V>>; N]>,
     root: Option<usize>,
+    // The arena length includes vacant slots. Only count live entries here.
+    len: u16,
 }
 
 macro_rules! unwrap_tpn {
@@ -108,10 +113,11 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
         Self {
             arena: ArrayVec::new(),
             root: None,
+            len: 0,
         }
     }
 
-    /// Retrieves the current number of elements within the binary tree.
+    /// Return the number of entries in constant time.
     ///
     /// # Examples
     ///
@@ -127,14 +133,9 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
     /// my_map.insert(MyIndex(12), MyData { foo: "Joanne" });
     /// assert_eq!(my_map.len(), 2);
     /// ```
+    #[inline]
     pub fn len(&self) -> usize {
-        self.arena
-            .iter()
-            .filter(|n| match n {
-                Some(_) => true,
-                None => false,
-            })
-            .count()
+        usize::from(self.len)
     }
 
     /// Check to see if there are any elements in this map.
@@ -235,23 +236,25 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
         }
     }
 
-    // push a node into the arena and get its index back
+    pub(crate) fn inline_capacity() -> usize {
+        N.min(u16::MAX as usize)
+    }
+
+    // Push a node into the arena and return its index.
     #[inline]
     fn try_push_node(&mut self, node: Node<K, V>) -> Result<usize, Node<K, V>> {
-        match self.arena.try_push(Some(node)) {
-            Some(mut node) => {
-                // look for a node to replace
-                let pos = self.arena.iter().position(Option::is_none);
-                match pos {
-                    Some(pos) => {
-                        mem::swap(&mut self.arena[pos], &mut node);
-                        Ok(pos)
-                    }
-                    None => Err(node.unwrap()),
-                }
-            }
-            None => Ok(self.arena.len() - 1),
+        let index = self.arena.len();
+        if index < Self::inline_capacity() {
+            self.arena.push(Some(node));
+            return Ok(index);
         }
+
+        let Some(index) = self.arena.iter().position(Option::is_none) else {
+            return Err(node);
+        };
+
+        self.arena[index] = Some(node);
+        Ok(index)
     }
 
     #[inline]
@@ -305,8 +308,8 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
     ///
     /// # Errors
     ///
-    /// If the backing array is full, this function will return back the key-value pair passed
-    /// in.
+    /// Return the key and value if the map is full and the key is new.
+    /// Replacing a value does not require a free slot.
     ///
     /// # Examples
     ///
@@ -348,21 +351,27 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
             children: [None; 2],
         };
 
-        match self.root {
+        let result = match self.root {
             None => {
                 // if the root doesn't exist, this is an empty map
                 self.root = unwrap_tpn!(self, node);
                 Ok(None)
             }
             Some(root) => self.insert_from_root(node, root),
+        };
+
+        if matches!(result, Ok(None)) {
+            self.len += 1;
         }
+
+        result
     }
 
     /// Insert a node into this binary tree.
     ///
     /// # Panics
     ///
-    /// Unlike `try_insert`, this function will panic if the backing array is full.
+    /// Panics if the map is full and the key is new.
     ///
     /// # Examples
     ///
@@ -462,6 +471,7 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
 
                     mem::swap(slot, &mut replacement_node);
                     let n = self.arena[replacement_node.unwrap()].take();
+                    self.len -= 1;
                     return Some(n.unwrap().kv);
                 }
                 Some(Ordering::Less) => {
@@ -511,6 +521,7 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
     pub fn clear(&mut self) {
         self.arena.clear();
         self.root = None;
+        self.len = 0;
     }
 
     /// Iterate over the elements of this binary tree in arbitrary order.
@@ -543,10 +554,14 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
         ValuesMut::new(self.iter_mut())
     }
 
-    /// Drain the values from this map.
+    /// Remove all entries and return them in arbitrary order.
+    ///
+    /// Dropping the iterator drops any remaining entries.
     #[inline]
     pub fn drain(&mut self) -> Drain<'_, K, V> {
-        Drain::new(self.arena.iter_mut())
+        self.root = None;
+        self.len = 0;
+        Drain::new(self.arena.drain(..))
     }
 }
 
@@ -563,6 +578,7 @@ impl<K: PartialOrd + Clone, V: Clone, const N: usize> Clone for ArrayMap<K, V, N
         ArrayMap {
             arena: self.arena.clone(),
             root: self.root,
+            len: self.len,
         }
     }
 }
@@ -571,6 +587,26 @@ impl<K: PartialOrd + fmt::Debug, V: fmt::Debug, const N: usize> fmt::Debug for A
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(&self.arena, f)
+    }
+}
+
+impl<'a, K: PartialOrd, V, const N: usize> iter::IntoIterator for &'a ArrayMap<K, V, N> {
+    type Item = (&'a K, &'a V);
+    type IntoIter = Iter<'a, K, V>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl<'a, K: PartialOrd, V, const N: usize> iter::IntoIterator for &'a mut ArrayMap<K, V, N> {
+    type Item = (&'a K, &'a mut V);
+    type IntoIter = IterMut<'a, K, V>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter_mut()
     }
 }
 
@@ -599,5 +635,127 @@ impl<K: Ord, V, const N: usize> iter::FromIterator<(K, V)> for ArrayMap<K, V, N>
         let mut map = ArrayMap::new();
         map.extend(iter);
         map
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ArrayMap;
+
+    #[test]
+    fn zero_capacity_rejects_the_first_entry() {
+        let mut map = ArrayMap::<_, _, 0>::new();
+
+        assert_eq!(map.try_insert(1, 10), Err((1, 10)));
+        assert!(map.is_empty());
+    }
+
+    #[test]
+    fn full_map_allows_replacement_and_slot_reuse() {
+        let mut map = ArrayMap::<_, _, 2>::new();
+        map.extend([(1, 10), (2, 20)]);
+
+        assert_eq!(map.try_insert(1, 11), Ok(Some(10)));
+        assert_eq!(map.try_insert(3, 30), Err((3, 30)));
+        assert_eq!(map.remove(&1), Some(11));
+        assert_eq!(map.try_insert(3, 30), Ok(None));
+        assert_eq!(map.get(&2), Some(&20));
+    }
+
+    #[test]
+    fn oversized_array_respects_the_backing_length_limit() {
+        const LIMIT: usize = u16::MAX as usize;
+        type Map = ArrayMap<usize, (), { LIMIT + 1 }>;
+
+        // Insert midpoints first to keep the tree balanced.
+        fn fill(map: &mut Map, start: usize, end: usize) {
+            if start == end {
+                return;
+            }
+
+            let mid = start + (end - start) / 2;
+            map.insert(mid, ());
+            fill(map, start, mid);
+            fill(map, mid + 1, end);
+        }
+
+        // The inline array alone exceeds the default test thread stack size.
+        std::thread::Builder::new()
+            .stack_size(32 * 1024 * 1024)
+            .spawn(|| {
+                let mut map = Map::new();
+                fill(&mut map, 0, LIMIT);
+
+                assert_eq!(map.try_insert(LIMIT, ()), Err((LIMIT, ())));
+                assert_eq!(map.len(), LIMIT);
+                assert_eq!(map.remove(&0), Some(()));
+                assert_eq!(map.try_insert(LIMIT, ()), Ok(None));
+                assert!(map.contains_key(&LIMIT));
+
+                #[cfg(feature = "alloc")]
+                {
+                    let mut map = crate::TinyMap::Stack(map);
+                    map.insert(0, ());
+
+                    assert!(matches!(map, crate::TinyMap::Heap(_)));
+                    assert_eq!(map.len(), LIMIT + 1);
+                    assert!(map.contains_key(&0));
+                    assert!(map.contains_key(&LIMIT));
+                }
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn test_remove() {
+        let mut map: ArrayMap<u32, u32, 25> = ArrayMap::new();
+        for i in 0..25 {
+            map.insert(i, i);
+        }
+
+        for j in 10..15 {
+            map.remove(&j);
+        }
+
+        let _test = map.get(&16).unwrap();
+    }
+
+    #[test]
+    fn len_counts_live_entries_across_mutations() {
+        let mut map = ArrayMap::<_, _, 7>::new();
+        assert_eq!(map.len(), 0);
+
+        for key in [4, 2, 6, 1, 3, 5, 7] {
+            map.insert(key, key);
+            assert_eq!(map.len(), map.iter().count());
+        }
+
+        assert_eq!(map.try_insert(1, 10), Ok(Some(1)));
+        assert_eq!(map.try_insert(8, 8), Err((8, 8)));
+        assert_eq!(map.remove(&8), None);
+        assert_eq!(map.len(), 7);
+
+        // Removing the root moves a subtree without adding a new entry.
+        assert_eq!(map.remove_entry(&4), Some((4, 4)));
+        assert_eq!(map.len(), 6);
+        for key in [1, 2, 3, 5, 6, 7] {
+            assert!(map.contains_key(&key));
+        }
+
+        let mut copy = map.clone();
+        assert_eq!(copy.len(), 6);
+        copy.insert(8, 8);
+        assert_eq!(copy.len(), 7);
+        assert_eq!(map.len(), 6);
+
+        map.clear();
+        assert_eq!(map.len(), 0);
+        map.insert(1, 1);
+        assert_eq!(map.len(), 1);
+
+        drop(copy.drain());
+        assert_eq!(copy.len(), 0);
     }
 }

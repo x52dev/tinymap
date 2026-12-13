@@ -16,32 +16,27 @@ use crate::array_map::{
     Keys as ArrayMapKeys, Values as ArrayMapValues, ValuesMut as ArrayMapValuesMut,
 };
 
-/// A map structure that will normally store its data on the stack unless it overflows to the heap.
+/// A map that can grow beyond its inline capacity. Requires the `alloc` feature.
 ///
-/// This object is an enum containing either an [`ArrayMap`](crate::array_map::ArrayMap) or a
-/// [`hashbrown::HashMap`](https://docs.rs/hashbrown). If the `ArrayMap` is completely full, it will
-/// spill its elements into a `HashMap` contained on the heap.
+/// [`TinyMap::new`] starts with an [`ArrayMap`]. Inserting a new key beyond the inline
+/// capacity (`N`, up to 65,535) moves all entries to a [`hashbrown::HashMap`]. Replacing a value
+/// in a full map keeps the entries inline.
 ///
-/// # WARNING
-///
-/// `ArrayMap` currently uses a relatively slow implementation involving a binary tree setup. I plan
-/// to port it over to a hash map-like implementation sometime in the next millennium. This
-/// structure may not be worth it to use.
+/// Once the map uses the heap, removing entries or clearing the map keeps it on the heap.
 ///
 /// # Examples
 ///
 /// ```
 /// use tinymap::TinyMap;
 ///
-/// // the crab hospital needs a database to keep track of the crabs
+/// let mut map = TinyMap::<_, _, 1>::new();
+/// map.insert("red", 1);
+/// assert_eq!(map.insert("red", 2), Some(1));
+/// assert!(matches!(map, TinyMap::Stack(_)));
 ///
-/// /// Represents a patient.
-/// struct Patient {
-///     shell_toughness: u32,
-///     ailment: &'static str,
-/// }
-///
-/// let map: TinyMap<&'static str, Patient, 3> = TinyMap::new();
+/// map.insert("blue", 3);
+/// assert!(matches!(map, TinyMap::Heap(_)));
+/// assert_eq!(map.get(&"red"), Some(&2));
 /// ```
 #[derive(Clone, Debug)]
 pub enum TinyMap<K: PartialOrd + Eq + Hash, V, const N: usize> {
@@ -56,11 +51,11 @@ impl<K: PartialOrd + Eq + Hash, V, const N: usize> TinyMap<K, V, N> {
         Self::Stack(ArrayMap::new())
     }
 
-    /// Create an empty `TinyMap` with the specified capacity. If the capacity is greater than `N`, it will
-    /// allocate on the heap immediately.
+    /// Create an empty `TinyMap` with the specified capacity. Allocate on the heap
+    /// immediately if `cap` exceeds the inline capacity.
     #[inline]
     pub fn with_capacity(cap: usize) -> Self {
-        if cap > N {
+        if cap > ArrayMap::<K, V, N>::inline_capacity() {
             Self::Heap(HashMap::with_capacity(cap))
         } else {
             Self::new()
@@ -92,6 +87,13 @@ impl<K: PartialOrd + Eq + Hash, V, const N: usize> TinyMap<K, V, N> {
             Self::Stack(s) => s.get(key),
             Self::Heap(h) => h.get(key),
         }
+    }
+
+    /// Return `true` if the map contains the given key.
+    #[must_use]
+    #[inline]
+    pub fn contains_key(&self, key: &K) -> bool {
+        self.get(key).is_some()
     }
 
     /// Get a mutable reference to an element from this map.
@@ -203,7 +205,10 @@ impl<K: PartialOrd + Eq + Hash, V, const N: usize> TinyMap<K, V, N> {
             Self::Heap(_) => return,
         };
 
-        let heap: HashMap<K, V> = s.drain().collect();
+        // Include the new key that triggered the spill.
+        let mut heap = HashMap::with_capacity(s.len() + 1);
+        heap.extend(s.drain());
+
         *self = Self::Heap(heap);
     }
 
@@ -220,6 +225,26 @@ impl<K: PartialOrd + Eq + Hash, V, const N: usize> Default for TinyMap<K, V, N> 
     #[inline]
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl<'a, K: PartialOrd + Eq + Hash, V, const N: usize> IntoIterator for &'a TinyMap<K, V, N> {
+    type Item = (&'a K, &'a V);
+    type IntoIter = Iter<'a, K, V>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl<'a, K: PartialOrd + Eq + Hash, V, const N: usize> IntoIterator for &'a mut TinyMap<K, V, N> {
+    type Item = (&'a K, &'a mut V);
+    type IntoIter = IterMut<'a, K, V>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter_mut()
     }
 }
 
@@ -359,6 +384,73 @@ impl<'a, K, V> Iterator for ValuesMut<'a, K, V> {
         match self {
             Self::Stack(s) => s.next(),
             Self::Heap(h) => h.next(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TinyMap;
+
+    #[test]
+    fn spill_preserves_replacements_and_the_new_entry() {
+        let mut map = TinyMap::<_, _, 7>::new();
+        map.extend((0..7).map(|key| (key, key)));
+
+        assert_eq!(map.insert(3, 30), Some(3));
+        assert!(matches!(map, TinyMap::Stack(_)));
+
+        assert_eq!(map.insert(7, 70), None);
+        assert!(matches!(map, TinyMap::Heap(_)));
+        assert_eq!(map.len(), 8);
+        assert_eq!(map.get(&3), Some(&30));
+        assert_eq!(map.get(&7), Some(&70));
+    }
+
+    #[test]
+    fn zero_capacity_spills_on_first_insert() {
+        let mut map = TinyMap::<_, _, 0>::new();
+        assert_eq!(map.insert(1, 10), None);
+        assert!(matches!(map, TinyMap::Heap(_)));
+        assert_eq!(map.get(&1), Some(&10));
+    }
+
+    #[test]
+    fn contains_key_before_and_after_spill() {
+        let mut map = TinyMap::<_, _, 1>::new();
+        assert!(!map.contains_key(&1));
+
+        map.insert(1, 10);
+        assert!(map.contains_key(&1));
+        assert!(!map.contains_key(&2));
+
+        map.insert(2, 20);
+        assert!(matches!(map, TinyMap::Heap(_)));
+        assert!(map.contains_key(&1));
+        assert!(map.contains_key(&2));
+
+        map.remove(&1);
+        assert!(!map.contains_key(&1));
+        assert!(map.contains_key(&2));
+    }
+
+    #[test]
+    fn iterate_over_borrowed_tiny_map_before_and_after_spill() {
+        let mut map = TinyMap::<_, _, 1>::new();
+
+        for (key, expected_total) in [(1, 1), (2, 4)] {
+            map.insert(key, 0);
+
+            for (key, value) in &mut map {
+                *value += key;
+            }
+
+            let mut total = 0;
+            for (_, value) in &map {
+                total += value;
+            }
+
+            assert_eq!(total, expected_total);
         }
     }
 }

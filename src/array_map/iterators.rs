@@ -1,6 +1,6 @@
 use core::slice;
 
-use tinyvec::ArrayVecIterator;
+use tinyvec::{ArrayVecDrain, ArrayVecIterator};
 
 use super::Node;
 
@@ -88,31 +88,22 @@ impl<K, V, const N: usize> Iterator for IntoIter<K, V, N> {
     }
 }
 
-#[test]
-fn test_remove() {
-    use super::ArrayMap;
-
-    let mut map: ArrayMap<u32, u32, 25> = ArrayMap::new();
-    for i in 0..25 {
-        map.insert(i, i);
-    }
-
-    for j in 10..15 {
-        map.remove(&j);
-    }
-
-    let _test = map.get(&16).unwrap();
-}
-
 /// A drain from an `ArrayMap`.
 pub struct Drain<'a, K: PartialOrd, V> {
-    inner: slice::IterMut<'a, Option<Node<K, V>>>,
+    inner: ArrayVecDrain<'a, Option<Node<K, V>>>,
 }
 
 impl<'a, K: PartialOrd, V> Drain<'a, K, V> {
     #[inline]
-    pub(crate) fn new(inner: slice::IterMut<'a, Option<Node<K, V>>>) -> Self {
+    pub(crate) fn new(inner: ArrayVecDrain<'a, Option<Node<K, V>>>) -> Self {
         Self { inner }
+    }
+}
+
+impl<K: PartialOrd, V> Drop for Drain<'_, K, V> {
+    fn drop(&mut self) {
+        // ArrayVecDrain leaves unconsumed entries in the backing array.
+        self.inner.by_ref().for_each(drop);
     }
 }
 
@@ -121,12 +112,12 @@ impl<'a, K: PartialOrd, V> Iterator for Drain<'a, K, V> {
 
     #[inline]
     fn next(&mut self) -> Option<(K, V)> {
-        self.inner.find_map(|m| m.take().map(|r| r.kv))
+        self.inner.find_map(|node| node.map(|node| node.kv))
     }
 
     #[inline]
     fn size_hint(&self) -> (usize, Option<usize>) {
-        (0, None)
+        (0, self.inner.size_hint().1)
     }
 }
 
@@ -134,8 +125,9 @@ impl<'a, K: PartialOrd, V> DoubleEndedIterator for Drain<'a, K, V> {
     #[inline]
     fn next_back(&mut self) -> Option<(K, V)> {
         self.inner
-            .rfind(|o| Option::is_some(o))
-            .map(|r| r.take().unwrap().kv)
+            .by_ref()
+            .rev()
+            .find_map(|node| node.map(|node| node.kv))
     }
 }
 
@@ -211,5 +203,73 @@ impl<'a, K, V> Iterator for ValuesMut<'a, K, V> {
             Some((_k, v)) => Some(v),
             None => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{rc::Rc, vec::Vec};
+
+    use crate::ArrayMap;
+
+    #[test]
+    fn drain_skips_vacant_slots_and_allows_reuse() {
+        let mut map = [(2, 20), (1, 10), (3, 30)]
+            .iter()
+            .copied()
+            .collect::<ArrayMap<_, _, 3>>();
+        map.remove(&1);
+
+        let mut entries = map.drain().collect::<Vec<_>>();
+        entries.sort_unstable();
+
+        assert_eq!(entries, [(2, 20), (3, 30)]);
+        assert_eq!(map.len(), 0);
+        assert!(map.is_empty());
+        assert_eq!(map.get(&2), None);
+
+        map.insert(4, 40);
+        assert_eq!(map.get(&4), Some(&40));
+    }
+
+    #[test]
+    fn dropping_a_partial_drain_releases_remaining_entries() {
+        let value = Rc::new(());
+        let mut map = ArrayMap::<_, _, 3>::new();
+        for key in 0..3 {
+            map.insert(key, Rc::clone(&value));
+        }
+
+        {
+            let mut drain = map.drain();
+            assert!(drain.next_back().is_some());
+            assert!(drain.next().is_some());
+        }
+
+        assert_eq!(Rc::strong_count(&value), 1);
+        assert!(map.is_empty());
+
+        map.insert(1, Rc::clone(&value));
+        assert!(map.contains_key(&1));
+    }
+
+    #[test]
+    fn iterate_over_borrowed_array_map_with_a_vacant_slot() {
+        let mut map = ArrayMap::<_, _, 3>::new();
+        map.extend([(1, 10), (2, 20), (3, 30)]);
+        map.remove(&2);
+
+        for (key, value) in &mut map {
+            *value += key;
+        }
+
+        let mut entries = Vec::new();
+        for (&key, &value) in &map {
+            entries.push((key, value));
+        }
+
+        entries.sort_unstable();
+        assert_eq!(entries, [(1, 11), (3, 33)]);
+        assert_eq!(map.len(), 2);
     }
 }
