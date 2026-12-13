@@ -73,6 +73,8 @@ impl<K: fmt::Debug, V: fmt::Debug> fmt::Debug for Node<K, V> {
 pub struct ArrayMap<K: PartialOrd, V, const N: usize> {
     arena: ArrayVec<[Option<Node<K, V>>; N]>,
     root: Option<usize>,
+    // The arena length includes vacant slots. Only count live entries here.
+    len: u16,
 }
 
 macro_rules! unwrap_tpn {
@@ -111,10 +113,11 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
         Self {
             arena: ArrayVec::new(),
             root: None,
+            len: 0,
         }
     }
 
-    /// Retrieves the current number of elements within the binary tree.
+    /// Return the number of entries in constant time.
     ///
     /// # Examples
     ///
@@ -130,14 +133,9 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
     /// my_map.insert(MyIndex(12), MyData { foo: "Joanne" });
     /// assert_eq!(my_map.len(), 2);
     /// ```
+    #[inline]
     pub fn len(&self) -> usize {
-        self.arena
-            .iter()
-            .filter(|n| match n {
-                Some(_) => true,
-                None => false,
-            })
-            .count()
+        usize::from(self.len)
     }
 
     /// Check to see if there are any elements in this map.
@@ -353,14 +351,20 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
             children: [None; 2],
         };
 
-        match self.root {
+        let result = match self.root {
             None => {
                 // if the root doesn't exist, this is an empty map
                 self.root = unwrap_tpn!(self, node);
                 Ok(None)
             }
             Some(root) => self.insert_from_root(node, root),
+        };
+
+        if matches!(result, Ok(None)) {
+            self.len += 1;
         }
+
+        result
     }
 
     /// Insert a node into this binary tree.
@@ -467,6 +471,7 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
 
                     mem::swap(slot, &mut replacement_node);
                     let n = self.arena[replacement_node.unwrap()].take();
+                    self.len -= 1;
                     return Some(n.unwrap().kv);
                 }
                 Some(Ordering::Less) => {
@@ -516,6 +521,7 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
     pub fn clear(&mut self) {
         self.arena.clear();
         self.root = None;
+        self.len = 0;
     }
 
     /// Iterate over the elements of this binary tree in arbitrary order.
@@ -554,6 +560,7 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
     #[inline]
     pub fn drain(&mut self) -> Drain<'_, K, V> {
         self.root = None;
+        self.len = 0;
         Drain::new(self.arena.drain(..))
     }
 }
@@ -571,6 +578,7 @@ impl<K: PartialOrd + Clone, V: Clone, const N: usize> Clone for ArrayMap<K, V, N
         ArrayMap {
             arena: self.arena.clone(),
             root: self.root,
+            len: self.len,
         }
     }
 }

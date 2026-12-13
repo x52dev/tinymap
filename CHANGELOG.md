@@ -6,6 +6,7 @@
 - Prevent length overflow by limiting inline storage to 65,535 entries.
 - Add `TinyMap::contains_key` to check whether a key is present.
 - Support `for` loops over shared and mutable references to `ArrayMap` and `TinyMap`.
+- Make `ArrayMap::len` run in constant time.
 - Document when `TinyMap` moves entries to the heap and include its API on docs.rs.
 - Run doctests on stable Rust and the minimum supported Rust version in CI.
 
