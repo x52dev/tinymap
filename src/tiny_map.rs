@@ -18,8 +18,8 @@ use crate::array_map::{
 
 /// A map that can grow beyond its inline capacity. Requires the `alloc` feature.
 ///
-/// [`TinyMap::new`] starts with an [`ArrayMap`]. Inserting a new key when the map already
-/// contains `N` entries moves all entries to a [`hashbrown::HashMap`]. Replacing a value
+/// [`TinyMap::new`] starts with an [`ArrayMap`]. Inserting a new key beyond the inline
+/// capacity (`N`, up to 65,535) moves all entries to a [`hashbrown::HashMap`]. Replacing a value
 /// in a full map keeps the entries inline.
 ///
 /// Once the map uses the heap, removing entries or clearing the map keeps it on the heap.
@@ -51,11 +51,11 @@ impl<K: PartialOrd + Eq + Hash, V, const N: usize> TinyMap<K, V, N> {
         Self::Stack(ArrayMap::new())
     }
 
-    /// Create an empty `TinyMap` with the specified capacity. If the capacity is greater than `N`, it will
-    /// allocate on the heap immediately.
+    /// Create an empty `TinyMap` with the specified capacity. Allocate on the heap
+    /// immediately if `cap` exceeds the inline capacity.
     #[inline]
     pub fn with_capacity(cap: usize) -> Self {
-        if cap > N {
+        if cap > ArrayMap::<K, V, N>::inline_capacity() {
             Self::Heap(HashMap::with_capacity(cap))
         } else {
             Self::new()

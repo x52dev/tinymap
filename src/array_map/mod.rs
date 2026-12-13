@@ -33,6 +33,9 @@ impl<K: fmt::Debug, V: fmt::Debug> fmt::Debug for Node<K, V> {
 
 /// A binary tree that uses a stack-based array as storage for nodes.
 ///
+/// The map holds up to `N` entries, with a maximum of 65,535 because the backing
+/// array stores its length as a `u16`. Larger values of `N` still reserve space for all slots.
+///
 /// Rather than using the heap to store nodes, this structure uses an `ArrayVec`. Note that this
 /// is nowhere near as efficient as the standard library `HashMap` implementation. The purpose of
 /// this structure is to offer an interface similar to `HashMap` to use in its place in `no_std` environments.
@@ -235,23 +238,25 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
         }
     }
 
-    // push a node into the arena and get its index back
+    pub(crate) fn inline_capacity() -> usize {
+        N.min(u16::MAX as usize)
+    }
+
+    // Push a node into the arena and return its index.
     #[inline]
     fn try_push_node(&mut self, node: Node<K, V>) -> Result<usize, Node<K, V>> {
-        match self.arena.try_push(Some(node)) {
-            Some(mut node) => {
-                // look for a node to replace
-                let pos = self.arena.iter().position(Option::is_none);
-                match pos {
-                    Some(pos) => {
-                        mem::swap(&mut self.arena[pos], &mut node);
-                        Ok(pos)
-                    }
-                    None => Err(node.unwrap()),
-                }
-            }
-            None => Ok(self.arena.len() - 1),
+        let index = self.arena.len();
+        if index < Self::inline_capacity() {
+            self.arena.push(Some(node));
+            return Ok(index);
         }
+
+        let Some(index) = self.arena.iter().position(Option::is_none) else {
+            return Err(node);
+        };
+
+        self.arena[index] = Some(node);
+        Ok(index)
     }
 
     #[inline]
@@ -305,8 +310,8 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
     ///
     /// # Errors
     ///
-    /// If the backing array is full, this function will return back the key-value pair passed
-    /// in.
+    /// Return the key and value if the map is full and the key is new.
+    /// Replacing a value does not require a free slot.
     ///
     /// # Examples
     ///
@@ -362,7 +367,7 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
     ///
     /// # Panics
     ///
-    /// Unlike `try_insert`, this function will panic if the backing array is full.
+    /// Panics if the map is full and the key is new.
     ///
     /// # Examples
     ///

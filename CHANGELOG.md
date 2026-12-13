@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix a panic when reusing an `ArrayMap` after a full or partial drain.
+- Prevent length overflow by limiting inline storage to 65,535 entries.
 - Add `TinyMap::contains_key` to check whether a key is present.
 - Support `for` loops over shared and mutable references to `ArrayMap` and `TinyMap`.
 - Document when `TinyMap` moves entries to the heap and include its API on docs.rs.

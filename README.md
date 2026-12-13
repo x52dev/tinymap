@@ -7,7 +7,7 @@
 
 tinymap provides two maps for `no_std` applications.
 
-- `ArrayMap<K, V, N>` stores up to `N` entries inline and needs no allocator. Use `try_insert` to recover the key and value if a new entry does not fit.
+- `ArrayMap<K, V, N>` stores up to `N` entries inline (at most 65,535) and needs no allocator. Use `try_insert` to recover the key and value if a new entry does not fit.
 - Enable the `alloc` feature to use `TinyMap<K, V, N>`. It starts with an `ArrayMap` by default and moves the entries to a `hashbrown::HashMap` when a new key exceeds the inline capacity.
 
 The inline storage uses an unbalanced binary tree. Inserting sorted keys can make lookups linear in the number of entries.
