@@ -16,6 +16,9 @@ rust-version = "1.85"
 [package.metadata.docs.rs]
 all-features = true
 
+[package.metadata.cargo_check_external_types]
+allowed_external_types = ["hashbrown::*"]
+
 [dependencies]
 hashbrown = { version = "0.17", optional = true }
 tinyvec = { version = "1.4", features = ["rustc_1_55"] }
