@@ -53,6 +53,9 @@ jobs:
       - name: test
         run: cargo hack --feature-powerset nextest run --workspace
 
+      - name: test documentation examples
+        run: cargo test --workspace --doc --all-features
+
   linting:
     if: ${{ github.ref != 'main' }}
     runs-on: ubuntu-latest

@@ -4,6 +4,7 @@
 
 - Fix a panic when reusing an `ArrayMap` after a full or partial drain.
 - Document when `TinyMap` moves entries to the heap and include its API on docs.rs.
+- Run doctests on stable Rust and the minimum supported Rust version in CI.
 
 ## 0.5.0
 
