@@ -2,12 +2,11 @@
 
 ## Unreleased
 
-- Raise the minimum supported Rust version from 1.61 to 1.85 to support `hashbrown` 0.17.
+## 0.5.0
 
-## 0.4.0 - 2023-02-09
+- Update `hashbrown` dependency to `0.17`.
+- Minimum supported Rust version (MSRV) is now 1.85.
+
+## 0.4.0
 
 - Make it work on stable.
-
-## 0.3.1
-
-- Changes not documented.
