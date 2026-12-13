@@ -16,32 +16,27 @@ use crate::array_map::{
     Keys as ArrayMapKeys, Values as ArrayMapValues, ValuesMut as ArrayMapValuesMut,
 };
 
-/// A map structure that will normally store its data on the stack unless it overflows to the heap.
+/// A map that can grow beyond its inline capacity. Requires the `alloc` feature.
 ///
-/// This object is an enum containing either an [`ArrayMap`](crate::array_map::ArrayMap) or a
-/// [`hashbrown::HashMap`](https://docs.rs/hashbrown). If the `ArrayMap` is completely full, it will
-/// spill its elements into a `HashMap` contained on the heap.
+/// [`TinyMap::new`] starts with an [`ArrayMap`]. Inserting a new key when the map already
+/// contains `N` entries moves all entries to a [`hashbrown::HashMap`]. Replacing a value
+/// in a full map keeps the entries inline.
 ///
-/// # WARNING
-///
-/// `ArrayMap` currently uses a relatively slow implementation involving a binary tree setup. I plan
-/// to port it over to a hash map-like implementation sometime in the next millennium. This
-/// structure may not be worth it to use.
+/// Once the map uses the heap, removing entries or clearing the map keeps it on the heap.
 ///
 /// # Examples
 ///
 /// ```
 /// use tinymap::TinyMap;
 ///
-/// // the crab hospital needs a database to keep track of the crabs
+/// let mut map = TinyMap::<_, _, 1>::new();
+/// map.insert("red", 1);
+/// assert_eq!(map.insert("red", 2), Some(1));
+/// assert!(matches!(map, TinyMap::Stack(_)));
 ///
-/// /// Represents a patient.
-/// struct Patient {
-///     shell_toughness: u32,
-///     ailment: &'static str,
-/// }
-///
-/// let map: TinyMap<&'static str, Patient, 3> = TinyMap::new();
+/// map.insert("blue", 3);
+/// assert!(matches!(map, TinyMap::Heap(_)));
+/// assert_eq!(map.get(&"red"), Some(&2));
 /// ```
 #[derive(Clone, Debug)]
 pub enum TinyMap<K: PartialOrd + Eq + Hash, V, const N: usize> {

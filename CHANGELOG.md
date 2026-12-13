@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix a panic when reusing an `ArrayMap` after a full or partial drain.
+- Document when `TinyMap` moves entries to the heap and include its API on docs.rs.
 
 ## 0.5.0
 

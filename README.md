@@ -1,13 +1,18 @@
 # tinymap
 
-[![Build Status](https://dev.azure.com/jtnunley01/gui-tools/_apis/build/status/not-a-seagull.tinymap?branchName=master)](https://dev.azure.com/jtnunley01/gui-tools/_build/latest?definitionId=9&branchName=master)
+[![CI](https://github.com/x52dev/tinymap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/x52dev/tinymap/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/tinymap)](https://crates.io/crates/tinymap)
 [![docs.rs](https://docs.rs/tinymap/badge.svg)](https://docs.rs/tinymap)
 [![Chat on Discord](https://img.shields.io/discord/1554698838651179088?label=chat&logo=discord)](https://discord.gg/G5k9mtUFSH)
 
-An implementation of a binary tree-based map that uses the `ArrayVec` from the `tinyvec` crate as its backing. This should not be used outside of projects that require `#![no_std]`. Even if your project is using `#![no_std]`, consider having a feature gate that allows the usage of `HashMap` or a similar type if the `alloc` crate is available. The main purpose of this crate is to provide a similar API to `HashMap` as a last resort in the event that `HashMap` is not available.
+tinymap provides two maps for `no_std` applications.
 
-This project, similarly to `tinyvec`, also does not use any unsafe code.
+- `ArrayMap<K, V, N>` stores up to `N` entries inline and needs no allocator. Use `try_insert` to recover the key and value if a new entry does not fit.
+- Enable the `alloc` feature to use `TinyMap<K, V, N>`. It starts with an `ArrayMap` by default and moves the entries to a `hashbrown::HashMap` when a new key exceeds the inline capacity.
+
+The inline storage uses an unbalanced binary tree. Inserting sorted keys can make lookups linear in the number of entries.
+
+This crate forbids unsafe code.
 
 # License
 

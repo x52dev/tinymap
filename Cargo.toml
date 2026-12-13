@@ -10,8 +10,11 @@ description = "A map structure that stores its data on the stack"
 categories = ["data-structures", "no-std"]
 keywords = ["map", "stack", "no-std", "fixed-capacity", "binary-tree"]
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/robjtede/tinymap"
+repository = "https://github.com/x52dev/tinymap"
 rust-version = "1.85"
+
+[package.metadata.docs.rs]
+all-features = true
 
 [dependencies]
 hashbrown = { version = "0.17", optional = true }
