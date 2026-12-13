@@ -543,10 +543,13 @@ impl<K: PartialOrd, V, const N: usize> ArrayMap<K, V, N> {
         ValuesMut::new(self.iter_mut())
     }
 
-    /// Drain the values from this map.
+    /// Remove all entries and return them in arbitrary order.
+    ///
+    /// Dropping the iterator drops any remaining entries.
     #[inline]
     pub fn drain(&mut self) -> Drain<'_, K, V> {
-        Drain::new(self.arena.iter_mut())
+        self.root = None;
+        Drain::new(self.arena.drain(..))
     }
 }
 

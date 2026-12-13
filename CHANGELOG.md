@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix a panic when reusing an `ArrayMap` after a full or partial drain.
+
 ## 0.5.0
 
 - Update `hashbrown` dependency to `0.17`.

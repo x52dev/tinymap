@@ -1,6 +1,6 @@
 use core::slice;
 
-use tinyvec::ArrayVecIterator;
+use tinyvec::{ArrayVecDrain, ArrayVecIterator};
 
 use super::Node;
 
@@ -106,13 +106,20 @@ fn test_remove() {
 
 /// A drain from an `ArrayMap`.
 pub struct Drain<'a, K: PartialOrd, V> {
-    inner: slice::IterMut<'a, Option<Node<K, V>>>,
+    inner: ArrayVecDrain<'a, Option<Node<K, V>>>,
 }
 
 impl<'a, K: PartialOrd, V> Drain<'a, K, V> {
     #[inline]
-    pub(crate) fn new(inner: slice::IterMut<'a, Option<Node<K, V>>>) -> Self {
+    pub(crate) fn new(inner: ArrayVecDrain<'a, Option<Node<K, V>>>) -> Self {
         Self { inner }
+    }
+}
+
+impl<K: PartialOrd, V> Drop for Drain<'_, K, V> {
+    fn drop(&mut self) {
+        // ArrayVecDrain leaves unconsumed entries in the backing array.
+        self.inner.by_ref().for_each(drop);
     }
 }
 
@@ -121,12 +128,12 @@ impl<'a, K: PartialOrd, V> Iterator for Drain<'a, K, V> {
 
     #[inline]
     fn next(&mut self) -> Option<(K, V)> {
-        self.inner.find_map(|m| m.take().map(|r| r.kv))
+        self.inner.find_map(|node| node.map(|node| node.kv))
     }
 
     #[inline]
     fn size_hint(&self) -> (usize, Option<usize>) {
-        (0, None)
+        (0, self.inner.size_hint().1)
     }
 }
 
@@ -134,8 +141,9 @@ impl<'a, K: PartialOrd, V> DoubleEndedIterator for Drain<'a, K, V> {
     #[inline]
     fn next_back(&mut self) -> Option<(K, V)> {
         self.inner
-            .rfind(|o| Option::is_some(o))
-            .map(|r| r.take().unwrap().kv)
+            .by_ref()
+            .rev()
+            .find_map(|node| node.map(|node| node.kv))
     }
 }
 
