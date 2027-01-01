@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.5.2
+
+- No significant changes since `0.5.1`.
+
 ## 0.5.1
 
 - Add `TinyMap::contains_key()` method.
