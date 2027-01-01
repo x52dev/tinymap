@@ -3,8 +3,8 @@
 <!-- oxfmt-ignore-start -->
 
 [![crates.io](https://img.shields.io/crates/v/tinymap?label=latest)](https://crates.io/crates/tinymap)
-[![Documentation](https://docs.rs/tinymap/badge.svg?version=0.5.1)](https://docs.rs/tinymap/0.5.1)
-[![dependency status](https://deps.rs/crate/tinymap/0.5.1/status.svg)](https://deps.rs/crate/tinymap/0.5.1)
+[![Documentation](https://docs.rs/tinymap/badge.svg?version=0.5.2)](https://docs.rs/tinymap/0.5.2)
+[![dependency status](https://deps.rs/crate/tinymap/0.5.2/status.svg)](https://deps.rs/crate/tinymap/0.5.2)
 ![MIT or Apache 2.0 licensed](https://img.shields.io/crates/l/tinymap.svg)
 <br />
 [![CI](https://github.com/x52dev/tinymap/actions/workflows/ci.yml/badge.svg)](https://github.com/x52dev/tinymap/actions/workflows/ci.yml)
